@@ -17,7 +17,7 @@ use WebFiori\Cache\Exceptions\CacheStorageException;
 /**
  * File based cache storage engine.
  */
-class FileStorage implements Storage {
+class FileStorage implements PrefixAwareStorage {
     private $cacheDir;
     private $data;
 
@@ -42,7 +42,11 @@ class FileStorage implements Storage {
      * @throws CacheStorageException If file deletion fails
      */
     public function delete(string $key) {
-        $filePath = $this->getPath().DIRECTORY_SEPARATOR.md5($key).'.cache';
+        $this->deleteWithPrefix($key, null);
+    }
+
+    public function deleteWithPrefix(string $key, ?string $prefix): void {
+        $filePath = $this->buildFilePath($key, $prefix);
 
         if (file_exists($filePath)) {
             if (!unlink($filePath)) {
@@ -152,7 +156,7 @@ class FileStorage implements Storage {
                 return $item->getDataDecrypted();
             } catch (CacheException $e) {
                 // If decryption fails, delete the corrupted item and return null
-                $this->delete(($prefix ?? '').$key);
+                $this->deleteWithPrefix($key, $prefix);
 
                 return null;
             }
@@ -176,7 +180,7 @@ class FileStorage implements Storage {
         $now = time();
 
         if ($now > $this->data['expires']) {
-            $this->delete(($prefix ?? '').$key);
+            $this->deleteWithPrefix($key, $prefix);
 
             return null;
         }
@@ -249,7 +253,7 @@ class FileStorage implements Storage {
     public function store(Item $item) {
         if ($item->getTTL() > 0) {
             $securityConfig = $item->getSecurityConfig();
-            $filePath = $this->getPath().DIRECTORY_SEPARATOR.$item->getPrefix().md5($item->getKey()).'.cache';
+            $filePath = $this->buildFilePath($item->getKey(), $item->getPrefix());
             $encryptedData = $item->getDataEncrypted();
             $storageFolder = $this->getPath();
 
@@ -295,6 +299,16 @@ class FileStorage implements Storage {
         }
     }
 
+    private function buildFilePath(string $key, ?string $prefix): string {
+        $prefix = $prefix ?? '';
+
+        if (strpbrk($prefix, '/\\') !== false) {
+            throw new CacheStorageException('Cache file prefixes cannot contain directory separators.');
+        }
+
+        return $this->getPath().DIRECTORY_SEPARATOR.$prefix.md5($key).'.cache';
+    }
+
     /**
      * Initializes data for a cache item.
      * 
@@ -303,7 +317,7 @@ class FileStorage implements Storage {
      * @throws CacheStorageException If file reading or unserialization fails
      */
     private function initData(string $key, ?string $prefix) {
-        $filePath = $this->cacheDir.DIRECTORY_SEPARATOR.($prefix ?? '').md5($key).'.cache';
+        $filePath = $this->buildFilePath($key, $prefix);
 
         if (!file_exists($filePath)) {
             $this->data = [

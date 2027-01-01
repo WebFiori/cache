@@ -144,6 +144,19 @@ class FileStorageTest extends TestCase {
         $this->assertCount(0, $files);
     }
     
+    public function testExpiredPrefixedItemIsRemovedFromDisk(): void {
+        $storage = new FileStorage($this->testDir);
+        $item = new Item('profile', 'expired', 60, KeyManager::getEncryptionKey());
+        $item->setPrefix('users_');
+        $item->setCreatedAt(time() - 120);
+        $storage->store($item);
+        $path = $this->testDir . '/users_' . md5('profile') . '.cache';
+        $this->assertFileExists($path);
+
+        $this->assertNull($storage->readItem('profile', 'users_'));
+        $this->assertFileDoesNotExist($path);
+    }
+
     /**
      * @test
      */
