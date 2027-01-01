@@ -58,6 +58,14 @@ class Cache {
      */
     public function delete(string $key): void {
         self::validateKey($key);
+
+        if ($this->prefix !== '' && $this->driver instanceof PrefixAwareStorage) {
+            $this->driver->deleteWithPrefix($key, $this->prefix);
+
+            return;
+        }
+
+        // Existing custom drivers expect the combined key.
         $this->driver->delete($this->prefix.$key);
     }
 

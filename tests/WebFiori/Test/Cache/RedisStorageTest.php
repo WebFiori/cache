@@ -91,6 +91,34 @@ class RedisStorageTest extends TestCase {
         $this->assertFalse($cache->has('to_delete'));
     }
 
+    public function testPrefixedDeleteLeavesOtherRedisKeysAlone(): void {
+        $cache = new Cache(new RedisStorage(self::$redis, self::$prefix));
+        $users = $cache->withPrefix('users_');
+        $users->set('profile', 'user');
+        $cache->set('profile', 'plain');
+        $cache->set('users_profile', 'separate');
+        $this->assertSame('user', $users->get('profile'));
+
+        $users->delete('profile');
+
+        $this->assertFalse($users->has('profile'));
+        $this->assertNull($users->get('profile'));
+        $this->assertSame('plain', $cache->get('profile'));
+        $this->assertSame('separate', $cache->get('users_profile'));
+    }
+
+    public function testNumericPrefixIsNotDroppedOnWrite(): void {
+        $cache = new Cache(new RedisStorage(self::$redis, self::$prefix));
+        $cache->set('profile', 'plain');
+        $zero = $cache->withPrefix('0');
+        $zero->set('profile', 'zero');
+        $this->assertSame('zero', $zero->get('profile'));
+
+        $zero->delete('profile');
+        $this->assertFalse($zero->has('profile'));
+        $this->assertSame('plain', $cache->get('profile'));
+    }
+
     public function testFlush(): void {
         $storage = new RedisStorage(self::$redis, self::$prefix);
         $cache = new Cache($storage);

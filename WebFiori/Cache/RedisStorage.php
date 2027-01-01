@@ -17,7 +17,7 @@ use WebFiori\Cache\Exceptions\CacheStorageException;
 /**
  * Redis based cache storage engine.
  */
-class RedisStorage implements Storage {
+class RedisStorage implements PrefixAwareStorage {
     private \Redis $redis;
     private string $redisPrefix;
 
@@ -39,7 +39,11 @@ class RedisStorage implements Storage {
      * @param string $key The key of the item.
      */
     public function delete(string $key) {
-        $this->redis->del($this->redisPrefix.md5($key));
+        $this->deleteWithPrefix($key, null);
+    }
+
+    public function deleteWithPrefix(string $key, ?string $prefix): void {
+        $this->redis->del($this->buildRedisKey($key, $prefix));
     }
 
     /**
@@ -114,7 +118,7 @@ class RedisStorage implements Storage {
             try {
                 return $item->getDataDecrypted();
             } catch (CacheException $e) {
-                $this->delete(($prefix ?? '').$key);
+                $this->deleteWithPrefix($key, $prefix);
 
                 return null;
             }
@@ -177,7 +181,7 @@ class RedisStorage implements Storage {
             return;
         }
 
-        $redisKey = $this->buildRedisKey($item->getKey(), $item->getPrefix() ?: null);
+        $redisKey = $this->buildRedisKey($item->getKey(), $item->getPrefix());
         $payload = json_encode([
             'data' => $item->getDataEncrypted(),
             'created_at' => time(),

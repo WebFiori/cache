@@ -3,6 +3,7 @@ namespace WebFiori\Test\Cache;
 
 use PHPUnit\Framework\TestCase;
 use WebFiori\Cache\Cache;
+use WebFiori\Cache\Exceptions\CacheStorageException;
 use WebFiori\Cache\FileStorage;
 use WebFiori\Cache\KeyManager;
 use WebFiori\Cache\Storage;
@@ -565,6 +566,33 @@ class CacheTest extends TestCase {
     public function testDeleteNonExistentKey() {
         $this->cache->delete('does_not_exist');
         $this->assertFalse($this->cache->has('does_not_exist'));
+    }
+
+    public function testPrefixedDeleteLeavesOtherFileKeysAlone(): void {
+        $users = $this->cache->withPrefix('users_');
+        $users->set('profile', 'user');
+        $this->cache->set('profile', 'plain');
+        $this->cache->set('users_profile', 'separate');
+        $this->assertSame('user', $users->get('profile'));
+
+        $users->delete('profile');
+
+        $this->assertFalse($users->has('profile'));
+        $this->assertNull($users->get('profile'));
+        $this->assertSame('plain', $this->cache->get('profile'));
+        $this->assertSame('separate', $this->cache->get('users_profile'));
+    }
+
+    public function testPrefixedDeleteRejectsDirectorySeparatorsInFilePrefixes(): void {
+        $this->expectException(CacheStorageException::class);
+        $this->cache->withPrefix('users/')->delete('profile');
+    }
+
+    public function testLegacyStorageStillReceivesTheCombinedKey(): void {
+        $storage = $this->createMock(Storage::class);
+        $storage->expects($this->once())->method('delete')->with('users_profile');
+
+        (new Cache($storage))->withPrefix('users_')->delete('profile');
     }
 
     /**
